@@ -1,0 +1,54 @@
+name: Convert Archive to IPA
+
+on:
+  workflow_dispatch: # 手动触发
+
+jobs:
+  convert:
+    runs-on: macos-14
+    steps:
+      - name: Download Archive
+        run: |
+          curl -L "https://github.com/OpenListApp/OpenListApp/releases/download/v2025.07.292/ios-release.zip" -o archive.zip
+          unzip archive.zip
+          # 假设解压后路径是 ios-release/Runner.xcarchive，请根据实际 zip 结构调整
+          find . -name "*.xcarchive"
+
+      - name: Create ExportOptions.plist
+        run: |
+          cat <<EOF > ExportOptions.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>method</key>
+              <string>development</string>
+              <key>signingStyle</key>
+              <string>manual</string>
+              <key>compileBitcode</key>
+              <false/>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Export IPA (Pseudo-signed)
+        run: |
+          # 寻找归档文件路径
+          ARCHIVE_PATH=$(find . -name "*.xcarchive" | head -n 1)
+          echo "Using archive: $ARCHIVE_PATH"
+          
+          # 执行导出命令
+          # 注意：这里会因为缺少证书报错，所以我们手动打包 Payload 文件夹作为替代方案
+          mkdir -p Payload
+          # 找到 .app 文件并复制
+          APP_PATH=$(find "$ARCHIVE_PATH" -name "*.app" | head -n 1)
+          cp -R "$APP_PATH" Payload/
+          
+          # 压缩成 IPA
+          zip -r OpenList.ipa Payload
+
+      - name: Upload Result
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenList-IPA
+          path: OpenList.ipa
